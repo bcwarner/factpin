@@ -1,0 +1,647 @@
+% SPDX-FileCopyrightText: 2026 Benjamin C. Warner
+% SPDX-License-Identifier: MIT
+%
+% User documentation for factpin.sty. Build from this directory, with the package's
+% source directory on the TeX search path:
+%   cd ctan && TEXINPUTS=../src/factpin/tex: pdflatex factpin-doc.tex
+% Run it three times so the cross-references and contents settle. Do not use
+% -output-directory: the code boxes go through a temporary file that tcolorbox writes
+% there but listings then looks for in the current directory.
+
+% ltxdoc rather than l3doc: l3doc makes _ an active character, including in the .aux
+% file, so the snake_case labels that \cval places could not be read back.
+\documentclass{ltxdoc}
+
+\usepackage[T1]{fontenc}
+% Latin Modern supplies the typewriter and sans faces; XCharter replaces the roman.
+\usepackage{lmodern}
+\usepackage{XCharter}
+\usepackage[xcharter]{newtxmath}
+% The wide left margin holds the column of command names in the reference, as in the
+% l3doc-style manuals (siunitx, expl3).
+\usepackage[a4paper,left=4.6cm,right=2.4cm,top=2.5cm,bottom=2.5cm]{geometry}
+\usepackage{factpin}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{tcolorbox}
+\tcbuselibrary{listings,skins,breakable}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage[hidelinks]{hyperref}
+
+\MakeShortVerb{\|}
+\newcommand*\pkg[1]{\textsf{#1}}
+\newcommand*\file[1]{\texttt{#1}}
+
+% ------------------------------------------------------------------- code boxes
+
+\definecolor{codeback}{gray}{0.96}
+\definecolor{codeframe}{gray}{0.70}
+\definecolor{codetitle}{gray}{0.88}
+\definecolor{entryback}{gray}{0.90}
+
+\lstdefinestyle{factpin-common}{
+  basicstyle=\ttfamily\small,
+  columns=fullflexible,
+  keepspaces=true,
+  showstringspaces=false,
+  aboveskip=0pt, belowskip=0pt,
+}
+\lstdefinestyle{factpin-latex}{
+  style=factpin-common,
+  language=[LaTeX]TeX,
+  % Without this, listings takes the % of \% as the start of a comment.
+  literate={\\\%}{{\textbackslash\%}}2,
+  commentstyle=\color{black!55}\itshape,
+  % No * here: colouring the backslash too stops the \% literate above from applying.
+  texcsstyle=\color{blue!50!black},
+  moretexcs={cval,cvalraw,declconst,declconstgroup,declconsttext,constsetup,
+    defineconstformat,factpinnum,factpinrange,factpinlist,factpinbarenum,
+    factpinbarerange,defineconstoption,constoption,ifconstoption,DeclareSIUnit,
+    milli,second,sisetup,textsc,num,qty},
+}
+\lstdefinestyle{factpin-python}{
+  style=factpin-common,
+  language=Python,
+  commentstyle=\color{black!55}\itshape,
+  keywordstyle=\color{blue!50!black},
+  stringstyle=\color{green!35!black},
+}
+
+\tcbset{
+  factpin box/.style={
+    enhanced, breakable,
+    colback=codeback, colframe=codeframe, boxrule=0.4pt, arc=1.5pt,
+    left=6pt, right=6pt, top=4pt, bottom=4pt,
+    fonttitle=\small\ttfamily\color{black}, colbacktitle=codetitle,
+    before skip=1.2ex, after skip=1.4ex,
+  },
+}
+
+% A named file. Shown only; follow with \runlastlisting to also run its contents.
+\newtcblisting{codefile}[2][factpin-latex]{
+  factpin box, listing only, title={#2}, listing options={style=#1},
+}
+% tcolorbox writes every listing to \jobname.listing before typesetting it, so the
+% file still holds the most recent box. (\tcbusetemplisting reads a different file
+% outside a box.)
+\newcommand*\runlastlisting{\input{\jobname.listing}}
+% Code shown above the result it produces, typeset live.
+\newtcblisting{example}{
+  factpin box, listing and text, listing options={style=factpin-latex},
+  segmentation style={dashed, draw=codeframe},
+}
+% Typeset output on its own, for a file whose source is shown separately.
+\newtcolorbox{result}{factpin box, colback=white, title={Output}}
+
+% -------------------------------------------------- command and option entries
+%
+% As in the l3doc-style manuals: each entry puts the command (or option, or message
+% kind) in a column in the left margin, level with its syntax, which sits in a shaded
+% bar across the text block. The description follows as ordinary text, so it can
+% break across pages.
+
+\definecolor{entryname}{rgb}{0.12,0.20,0.45}
+\newlength\entrycolwidth \setlength\entrycolwidth{3.4cm}
+\newlength\entrygutter   \setlength\entrygutter{0.9em}
+
+% \entryhead{<left column>}{<syntax>}{<right-hand note>}
+% The first paragraph after the bar is not indented, as after a section heading.
+\makeatletter
+\newcommand\entryhead[3]{%
+  \par\addvspace{\bigskipamount}%
+  \noindent
+  \llap{\parbox[t]{\entrycolwidth}{\raggedleft\strut#1}\hspace{\entrygutter}}%
+  \colorbox{entryback}{%
+    \parbox[t]{\dimexpr\linewidth-2\fboxsep\relax}{\raggedright\strut#2\hfill#3}}%
+  \par\nopagebreak\smallskip
+  \@afterindentfalse\@afterheading
+}
+\makeatother
+\newcommand*\entryname[1]{{\color{entryname}\ttfamily\small#1}}
+\newcommand*\expandablemark{\textcolor{entryname}{$\star$}}
+
+% \begin{command}{<name without backslash>}{<arguments>} ... \end{command}
+% The starred form marks the command as expandable.
+\NewDocumentEnvironment{command}{s m m}
+  {%
+    \entryhead
+      {\entryname{\textbackslash#2}\IfBooleanT{#1}{\,\expandablemark}}
+      {\cs{#2}#3}{}%
+  }
+  {\par}
+
+% \begin{option}{<key>}{<value>}{<default>}  ...  \end{option}
+\NewDocumentEnvironment{option}{m m m}
+  {\entryhead{\entryname{#1}}{\texttt{#1}\,=\,#2}{\small Default: #3}}
+  {\par}
+
+% \begin{msgentry}{<error|warning>}{<message text>}  ...  \end{msgentry}
+\NewDocumentEnvironment{msgentry}{m m}
+  {\entryhead{\small\scshape #1}{\texttt{#2}}{}}
+  {\par}
+
+% ---------------------------------------------------------------------- overview
+
+\newcommand\overviewchart{%
+  \begin{tikzpicture}[
+      node distance=12mm,
+      box/.style={draw=codeframe, fill=codeback, rounded corners=2pt,
+        minimum width=25mm, minimum height=12mm, inner xsep=3pt, align=center, font=\small},
+      note/.style={font=\footnotesize, text=black!65, align=center,
+        inner sep=0pt, anchor=north},
+      flow/.style={-{Stealth[length=2mm]}, semithick, draw=black!60},
+      flowstep/.style={font=\scriptsize\ttfamily, above=1pt, midway},
+    ]
+    \node[box]               (code) {Analysis code\\[-1pt]\scriptsize\ttfamily analysis.py};
+    \node[box, right=of code] (file) {Constants file\\[-1pt]\scriptsize\ttfamily results.tex};
+    \node[box, right=of file] (doc)  {Manuscript\\[-1pt]\scriptsize\ttfamily paper.tex};
+    \node[box, right=of doc]  (pdf)  {Paper\\[-1pt]\scriptsize\ttfamily paper.pdf};
+    \draw[flow] (code) -- node[flowstep]{write()}   (file);
+    \draw[flow] (file) -- node[flowstep]{\textbackslash input} (doc);
+    \draw[flow] (doc)  -- node[flowstep]{pdflatex}  (pdf);
+    \node[note] at ([yshift=-2mm]code.south) {computes\\the numbers};
+    \node[note] at ([yshift=-2mm]file.south) {names them and sets\\rounding and units};
+    \node[note] at ([yshift=-2mm]doc.south)
+      {refers to them by name\\\texttt{\textbackslash cval\{auroc\_ci\}}};
+    \node[note] at ([yshift=-2mm]pdf.south) {shows them formatted\\0.502 (95\% CI:\\0.452 to 0.549)};
+  \end{tikzpicture}%
+}
+
+% ------------------------------------------------------------------------ title
+
+\title{%
+  \pkg{factpin}: Reference computed constants in a \LaTeX{} manuscript%
+}
+\author{%
+  Benjamin C. Warner\thanks{\href{mailto:b.c.warner@wustl.edu}{\texttt{b.c.warner@wustl.edu}}}\\
+  \normalsize Washington University in St.\ Louis%
+}
+% The version and date come from factpin.sty's \ProvidesExplPackage line, so the
+% title page always matches the package it documents.
+\makeatletter
+\edef\factpindoc@info{\csname ver@factpin.sty\endcsname}
+\def\factpindoc@parse#1 v#2 #3\@nil{\date{Version #2, #1}}
+\expandafter\factpindoc@parse\factpindoc@info\@nil
+\makeatother
+
+\begin{document}
+
+\maketitle
+
+\begin{abstract}
+  \noindent
+  \pkg{factpin} allows for naming and referencing numbers in a \LaTeX{} manuscript similar to how \cs{cite} and
+  \cs{ref} refer to sources and figures. Declared constants can be written to a single reference file and then be directly
+   typeset and fully formatted in-text. This approach minimizes the need for copy-paste between analysis
+   output and streamlines updating or reformatting existing in-text references.
+\end{abstract}
+
+
+
+\tableofcontents
+
+% =================================================================================
+\section{Introduction}
+
+Copying numbers from analysis output into a manuscript by hand can be tedious
+and can introduce the possibility of errors. \pkg{factpin} allows you to take a list of defined constants,
+referred to here as a \emph{constants file}, and reference and format them directly in-text.
+
+\begin{center}
+  \overviewchart
+\end{center}
+
+The values in the constants file are kept at full precision. Formatting is handled by
+by tying each constant to a \emph{group}, so changing three decimal places to two never means
+re-running the analysis in full.
+
+\pkg{factpin} needs a \LaTeX{} format from 2020/10/01 or later and \pkg{siunitx}
+version~3 (2021/05/17) or later, and loads no other packages.
+
+\subsection{A first example}
+\label{sec:first-example}
+
+A constants file is an ordinary \LaTeX{} file containing declarations. It can be
+written by hand, by a script in any language, or by the Python package described in
+section~\ref{sec:python}. Here is a small one:
+
+\begin{codefile}{results.tex}
+% Groups: how a set of constants is presented.
+\declconstgroup{auroc}{round-mode=places,round-precision=3}{}{ci}
+\declconstgroup{latency}{round-mode=places,round-precision=1}
+  {\milli\second}{plain}
+
+% Constants, at full precision.
+\declconst{n_patients}{1234}{}
+\declconst{auroc_mean}{0.5017}{auroc}
+\declconst{auroc_ci}{0.5017,0.4523,0.5488}{auroc}
+\declconst{train_time}{12.3456}{latency}
+\declconsttext{best_model}{logistic regression (\textsc{l1})}
+\end{codefile}
+\runlastlisting
+
+The manuscript loads \pkg{factpin}, inputs the constants file and refers to each value
+by name:
+
+\begin{codefile}{manuscript.tex}
+\documentclass{article}
+\usepackage{factpin}
+\input{results}
+
+\begin{document}
+Across \cval{n_patients} patients the best model, \cval{best_model}, reached
+an AUROC of \cval{auroc_ci}, and training took \cval{train_time}.
+\end{document}
+\end{codefile}
+
+\begin{result}
+Across \cval{n_patients} patients the best model, \cval{best_model}, reached
+an AUROC of \cval{auroc_ci}, and training took \cval{train_time}.
+\end{result}
+
+The AUROC is rounded to three places and laid out as an interval because of its
+group, \texttt{auroc}, while the training time gets its unit and one decimal place from
+\texttt{latency}. The patient count has no group and is typeset as it was declared.
+
+Two things happen besides typesetting. Using a name that has not been declared is an
+error, so a misspelled or stale reference cannot slip through. And the first use of
+each constant places a label, |const:|\meta{name}, so the text can point to where a
+number is reported: |\pageref{const:auroc_ci}| gives page~\pageref{const:auroc_ci}.
+
+\subsection{Generating a file of declared constants from Python}
+\label{sec:python}
+
+The companion Python package, installed with |pip install factpin|, aids in generating these constant files for you.
+This script produces the |results.tex| above:
+
+\begin{codefile}[factpin-python]{analysis.py}
+import factpin
+
+ctx = factpin.Context("results")        # writes ./results.tex
+ctx.add_group("auroc", places=3, format="ci")
+ctx.add_group("latency", unit=r"\milli\second", places=1)
+
+ctx.add("n_patients", value=1234)
+ctx.add("auroc_mean", value=0.5017, group="auroc")
+ctx.add("auroc_ci", values=[0.5017, 0.4523, 0.5488], group="auroc")
+ctx.add("train_time", value=12.3456, group="latency")
+ctx.add_text("best_model", r"logistic regression (\textsc{l1})")
+
+ctx.write()
+\end{codefile}
+
+The Python side checks values before anything is written: a wrong number of values for
+a format, a NaN or an infinity, or text that would break the file raises an exception.
+Its documentation is at
+\url{https://github.com/bcwarner/factpin}.
+
+The Python package also bundles \file{factpin.sty}, and
+|python -m factpin install-sty| prints it.
+
+% =================================================================================
+\section{Command reference}
+
+Each command is listed in the margin beside its syntax. Commands marked
+\expandablemark{} are expandable: they can be used inside \cs{edef}, \cs{ifnum}
+tests, \pkg{pgfplots} coordinates and the like.
+
+\subsection{Typesetting constants}
+
+\begin{command}{cval}{\marg{name}}
+  Typesets the constant \meta{name}. A numeric constant is passed to \pkg{siunitx}
+  with its group's rounding, unit and format. A text constant is typeset as written.
+  Undeclared \meta{name}s result in an error and are typeset as a bold ``??''.
+
+  The first use of each constant places |\label{const:|\meta{name}|}| at that point,
+  for use with \cs{ref} and \cs{pageref}. Later uses place no further labels, so
+  quoting a number twice causes no duplicate-label warning.
+
+  \begin{example}
+The model reached \cval{auroc_ci}
+in \cval{train_time}.
+  \end{example}
+\end{command}
+
+\begin{command}*{cvalraw}{\oarg{index}\marg{name}}
+  Expands to the raw value of \meta{name} exactly as declared, with no rounding, unit
+  or formatting. For a constant with several values, \meta{index} selects one
+  (default~1). Being expandable, \cs{cvalraw} works wherever \TeX{} needs a bare
+  number, such as \pkg{pgfplots} coordinates, |\ifdim| tests and \pkg{calc}
+  expressions.
+
+  \begin{example}
+Point estimate \cvalraw{auroc_ci},
+lower bound \cvalraw[2]{auroc_ci}.
+  \end{example}
+
+  \cs{cvalraw} on a text constant results in an error, as a text constant may contain commas,
+  which \cs{cvalraw} would split on. An \meta{index} beyond the number of values
+  expands to nothing. \cs{cvalraw} places no label and does not count as a use for
+  \texttt{warn-unused}.
+\end{command}
+
+\subsection{Declaring constants}
+\label{sec:declaring}
+
+These commands are used to declare constants. They can appear in the preamble or the
+document body, but each constant must be declared before it is used. Names of
+constants and groups must start with a letter and contain only letters, digits and
+underscores, so that they are safe inside \cs{label}.
+
+\begin{command}{declconstgroup}{\marg{group}\marg{siunitx options}\marg{unit}%
+    \marg{format}}
+  Declares a group: a presentation profile shared by several constants.
+  \begin{itemize}
+    \item \meta{siunitx options} is a key-value list given to every \pkg{siunitx}
+      command for the group, such as |round-mode=places,round-precision=3|. It may be
+      empty.
+    \item \meta{unit} is \pkg{siunitx} unit syntax such as |\milli\second|. When it is
+      not empty, the group uses \cs{qty}, \cs{qtyrange} and \cs{qtylist} instead of
+      \cs{num}, \cs{numrange} and \cs{numlist}.
+    \item \meta{format} lays out constants with several values
+      (section~\ref{sec:formats}).
+  \end{itemize}
+  Declaring a group again replaces it. Because the constants file declares its groups
+  when it is |\input|, the manuscript can redeclare one afterwards to change how its
+  constants look, without touching generated output:
+  \begin{codefile}{manuscript.tex}
+\input{results}
+\declconstgroup{auroc}{round-mode=places,round-precision=2}{}{ci}
+  \end{codefile}
+\end{command}
+
+\begin{command}{declconst}{\marg{name}\marg{values}\marg{group}}
+  Declares a numeric constant. \meta{values} is a comma-separated list of numbers in
+  any form \pkg{siunitx} reads, such as |1234|, |0.5017| or |1.2e-5|. One value makes
+  a scalar, and several values are the parts of \emph{one} constant, such as an estimate
+  and its interval. \meta{group} may be empty, in which case the constant is typeset
+  as a plain, unrounded \cs{num}. Declaring a name twice overwrites the original value while
+  emitting a warning.
+\end{command}
+
+\begin{command}{declconsttext}{\marg{name}\marg{text}}
+  Declares a text constant, such as a model name or a cohort label. \meta{text} is
+  ordinary \LaTeX{} and is typeset as written, so markup in it is kept. Text constants
+  take no group. The Python package writes Boolean values this way, as
+  |\texttt{True}| or |\texttt{False}|.
+\end{command}
+
+\subsection{Formats}
+\label{sec:formats}
+
+A group's format lays out constants with several values. A constant with a single
+value is always typeset as a plain number, whatever its group's format, so one group
+can hold both a point estimate and its interval.
+
+\begin{center}
+  \begin{tabular}{@{}llll@{}}
+    \toprule
+    Format & Values & Uses & Example \\
+    \midrule
+    \texttt{plain} & any & \cs{num}, or \cs{numlist} for several & \\
+    \texttt{list}  & any & \cs{numlist} & 0.81, 0.79 and 0.83 \\
+    \texttt{ci}    & 3   & \cs{num} and \cs{numrange} & \cval{auroc_ci} \\
+    \texttt{range} & 2   & \cs{numrange} & 0.45 to 0.55 \\
+    \texttt{pm}    & 2   & \cs{num} twice & 0.50 $\pm$ 0.05 \\
+    \bottomrule
+  \end{tabular}
+\end{center}
+
+With a unit, each command is replaced by its \cs{qty} counterpart, except that
+\texttt{ci} gives the unit only after the estimate unless \texttt{ci-units} says
+otherwise (section~\ref{sec:options}). For \texttt{ci},
+the values are the estimate, the lower bound and the upper bound. The word between the
+bounds is \pkg{siunitx}'s \texttt{range-phrase}, ``to'' by default. Set it with
+|\sisetup{range-phrase={--}}| for the whole document, or in a group's
+\meta{siunitx options} for that group only. A constant whose number of values does not
+match its format emits an error.
+
+\begin{command}{defineconstformat}{\oarg{arity}\marg{name}\marg{code}}
+  Defines the format \meta{name}, or redefines a built-in one. \meta{arity} is the
+  number of values the format takes, leave it blank to accept any number. In
+  \meta{code}, |#1|, |#2| and |#3| are the first three values. Use the commands below
+  to typeset them, so that the group's options and unit are applied.
+
+  \begin{example}
+\defineconstformat[3]{pci}
+  {(\factpinnum{#1}; 95\% CI: \factpinrange{#2}{#3})}
+\declconstgroup{notes}
+  {round-mode=places,round-precision=2}{}{pci}
+\declconst{notes_pos}{26.517,25.302,27.738}{notes}
+More notes \cval{notes_pos} than before.
+  \end{example}
+
+  To change every interval in a document, redefine \texttt{ci} itself in the
+  preamble, after loading \pkg{factpin}. A format only has to be defined before the
+  constants that use it are typeset.
+\end{command}
+
+\begin{command}{factpinnum}{\marg{value}}
+  For use in a format's \meta{code}: typesets one value with \cs{num}, or \cs{qty} if
+  the group has a unit.
+\end{command}
+
+\begin{command}{factpinrange}{\marg{lower}\marg{upper}}
+  For use in a format's \meta{code}: typesets a range with \cs{numrange}, or
+  \cs{qtyrange} if the group has a unit.
+\end{command}
+
+\begin{command}{factpinbarenum}{\marg{value}}
+  Like \cs{factpinnum}, with the group's options but without including the unit: always \cs{num}.
+\end{command}
+
+\begin{command}{factpinbarerange}{\marg{lower}\marg{upper}}
+  Like \cs{factpinrange}, with the group's options but without including the unit: always
+  \cs{numrange}. Together with \cs{factpinnum}, it lets a format give the unit once,
+  after the estimate, which is what the built-in \texttt{ci} format does by default.
+\end{command}
+
+\begin{command}{factpinlist}{}
+  For use in a format's \meta{code}: typesets every value of the constant as a list
+  with \cs{numlist}, or \cs{qtylist} if the group has a unit.
+\end{command}
+
+\subsection{Options}
+\label{sec:options}
+
+\begin{command}{constsetup}{\marg{key=value list}}
+  Sets the options listed below or any defined with \cs{defineconstoption}
+  (section~\ref{sec:defining-options}). Settings made in the preamble apply to the
+  whole document. All except \texttt{warn-unused} can also be changed locally, inside
+  a group. Setting an unknown key emits an error.
+\end{command}
+
+\begin{option}{ci-label}{\meta{text}}{\texttt{95\textbackslash\%{} CI:}}
+  The text in front of the interval in the \texttt{ci} format. Any colon or other
+  punctuation is part of the label and must be included when the label is changed.
+
+  \begin{example}
+\constsetup{ci-label={CI}}
+\cval{auroc_ci}
+  \end{example}
+\end{option}
+
+\begin{option}{ci-units}{\texttt{estimate}\,\textbar\,\texttt{all}}{\texttt{estimate}}
+  Where the \texttt{ci} format puts the group's unit. With \texttt{estimate}, only
+  the point estimate carries it. With \texttt{all}, the interval carries it too, as
+  often as \pkg{siunitx}'s \texttt{range-units} setting says (after each bound by
+  default). Constants without a unit look the same either way.
+
+  \begin{example}
+\DeclareSIUnit[quantity-product={~}]{\characters}{characters}
+\declconstgroup{chars}{group-separator={,}}{\characters}{ci}
+\declconst{n_chars}{12534,12400,14500}{chars}
+\cval{n_chars}
+
+\constsetup{ci-units=all}
+\cval{n_chars}
+  \end{example}
+
+  The |quantity-product| option gives a word unit an ordinary space instead of
+  \pkg{siunitx}'s thin one.
+\end{option}
+
+\begin{option}{warn-unused}{\texttt{true}\,\textbar\,\texttt{false}}{\texttt{false}}
+  When |true|, every constant that is declared but never typeset with \cs{cval} gets a
+  warning at the end of the document, which usually points to a number that was
+  dropped from the text. This option is off by default.
+\end{option}
+
+\subsection{Defining options}
+\label{sec:defining-options}
+
+A custom format can have options of its own, set with \cs{constsetup} like the
+built-in ones. The built-in \texttt{ci} format is defined this way:
+
+\begin{codefile}{factpin.sty (simplified)}
+\defineconstoption{ci-label}{95\% CI:}
+\defineconstoption[estimate,all]{ci-units}{estimate}
+\defineconstformat[3]{ci}{\factpinnum{#1} (\constoption{ci-label}
+  \ifconstoption{ci-units}{estimate}
+    {\factpinbarerange{#2}{#3}}{\factpinrange{#2}{#3}})}
+\end{codefile}
+
+\begin{command}{defineconstoption}{\oarg{choices}\marg{key}\marg{default}}
+  Defines the option \meta{key} with the value \meta{default}. Without
+  \meta{choices} the option holds any text, such as a label or a separator. With a
+  comma-separated list of \meta{choices}, any other value is an error, including the
+  default. Defining an option that already exists, including built-ins, emits an error.
+  Options should be defined in the document preamble.
+\end{command}
+
+\begin{command}*{constoption}{\marg{key}}
+  Expands to the current value of \meta{key}. An undefined \meta{key} emits an error.
+\end{command}
+
+\begin{command}*{ifconstoption}{\marg{key}\marg{value}\marg{true}\marg{false}}
+  Expands to \meta{true} if \meta{key} is currently \meta{value}, and to \meta{false}
+  otherwise.
+\end{command}
+
+For example, a parenthetical interval whose label can be changed:
+
+\begin{example}
+\defineconstoption{pci-label}{95\% CI:}
+\defineconstformat[3]{pci}{(\factpinnum{#1};
+  \constoption{pci-label} \factpinbarerange{#2}{#3})}
+\declconstgroup{p}{round-mode=places,round-precision=1}{}{pci}
+\declconst{p_x}{26.517,25.302,27.738}{p}
+\cval{p_x}
+
+\constsetup{pci-label={90\% CI:}}
+\cval{p_x}
+\end{example}
+
+% =================================================================================
+\section{Messages}
+\label{sec:messages}
+
+\subsection{Errors}
+
+\begin{msgentry}{error}{Constant '\meta{name}' is not defined.}
+  \cs{cval} or \cs{cvalraw} was given a name that has not been declared. \cs{cval}
+  typesets a bold ``??'' in its place. The usual causes are a misspelling, a constant
+  the analysis no longer writes, or a constants file that is not |\input|, or is
+  |\input| after the first use.
+\end{msgentry}
+
+\begin{msgentry}{error}{Constant '\meta{name}' belongs to undeclared group '\meta{group}'.}
+  The constant names a group that had not been declared with \cs{declconstgroup} by
+  the time the constant was typeset. The value is typeset without rounding or unit.
+  Constants files written by Python always declare their groups first; in a file
+  written by hand, declare the group before the first use of its constants.
+\end{msgentry}
+
+\begin{msgentry}{error}{Group '\meta{group}' uses undefined format '\meta{format}'.}
+  The group's format is neither built in nor defined with \cs{defineconstformat} by
+  the time one of its constants is typeset. The value is typeset as with the
+  \texttt{plain} format. Check the name, or define the format in the preamble.
+\end{msgentry}
+
+\begin{msgentry}{error}{Constant '\meta{name}' has \meta{n} value(s), but format
+    '\meta{format}' expects \meta{m}.}
+  The number of values does not match the group's format. The Python package catches
+  this before writing, so it usually means a declaration written by hand, or a group
+  redeclared in the manuscript with a different format.
+\end{msgentry}
+
+\begin{msgentry}{error}{Text constant '\meta{name}' has no raw numeric value for
+    \textbackslash cvalraw.}
+  \cs{cvalraw} was used on a text constant. Text constants may contain commas, which
+  \cs{cvalraw} would split on, so it refuses rather than return a fragment.
+\end{msgentry}
+
+\begin{msgentry}{error}{Option '\meta{key}' already exists.}
+  \cs{defineconstoption} was given the name of an existing option, built in or not.
+  Choose another name.
+\end{msgentry}
+
+\begin{msgentry}{error}{Option '\meta{key}' is not defined with
+    \textbackslash defineconstoption.}
+  \cs{constoption} or \cs{ifconstoption} was given an option that has not been
+  defined. Check the spelling, and that the option is defined before the format that
+  reads it is used.
+\end{msgentry}
+
+\subsection{Warnings}
+
+\begin{msgentry}{warning}{Constant '\meta{name}' was declared more than once; the last
+    value wins.}
+  The same name was declared twice, typically by two constants files, or by a
+  constants file and a declaration in the manuscript. The Python package refuses
+  duplicate names unless asked to overwrite them, so a single file it writes never
+  causes this.
+\end{msgentry}
+
+\begin{msgentry}{warning}{Constant '\meta{name}' is declared but never used with
+    \textbackslash cval. It may be stale.}
+  Given at the end of the document, once for each such constant, and only when
+  \texttt{warn-unused} is on. A constant used only through \cs{cvalraw} counts as
+  unused.
+\end{msgentry}
+
+\begin{msgentry}{warning}{factpin needs siunitx v3 (2021/05/17) or later for constants
+    with units. Constants without a unit still work.}
+  The installed \pkg{siunitx} predates \cs{qty} and its relatives. Constants without
+  a unit are unaffected; update \pkg{siunitx} to typeset the others.
+\end{msgentry}
+
+% =================================================================================
+\section{Publisher compatibility}
+
+\pkg{factpin}'s sole dependency is \pkg{siunitx}, which is on the ACM TAPS list
+of accepted packages and is accepted by IEEE and Elsevier. \pkg{factpin} needs no
+shell escape and no external tools at compile time. For a submission that must be a
+single self-contained source, paste the constants file into the manuscript in place of
+its |\input|.
+
+% =================================================================================
+\section{Use of AI tools}
+
+\pkg{factpin} was developed with Claude Code by Anthropic.
+The author of this package has reviewed the code generated to ensure the correctness of the output
+as best as possible.
+
+\end{document}

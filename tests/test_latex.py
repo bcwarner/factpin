@@ -41,11 +41,24 @@ needs_siunitx = pytest.mark.skipif(
 )
 
 
-def compile_tex(workdir: Path, body: str, *, stub: bool, halt: bool = True):
-    """Run pdflatex on a document and return (returncode, log text)."""
+def compile_tex(
+    workdir: Path,
+    body: str,
+    *,
+    stub: bool,
+    halt: bool = True,
+    overrides: "dict[str, str] | None" = None,
+):
+    """Run pdflatex on a document and return (returncode, log text).
+
+    ``overrides`` maps a file name to replacement contents, written after factpin.sty
+    and the stub are copied in -- e.g. to simulate an outdated package.
+    """
     factpin.install_sty(workdir)
     if stub:
         shutil.copyfile(STUB_DIR / "siunitx.sty", workdir / "siunitx.sty")
+    for name, text in (overrides or {}).items():
+        (workdir / name).write_text(text, encoding="utf-8")
 
     (workdir / "doc.tex").write_text(
         "\\documentclass{article}\n"
@@ -98,8 +111,8 @@ def fixture_declarations(tmp_path: Path) -> str:
 def test_stub_dispatches_the_right_siunitx_call_per_group(tmp_path):
     body = (
         fixture_declarations(tmp_path) + "\n"
-        "A \\const{n_patients} B \\const{auroc_a_mean} C \\const{auroc_a_ci} "
-        "D \\const{train_time} E \\const{folds}\n"
+        "A \\cval{n_patients} B \\cval{auroc_a_mean} C \\cval{auroc_a_ci} "
+        "D \\cval{train_time} E \\cval{folds}\n"
     )
     rc, log = compile_tex(tmp_path, body, stub=True)
     assert rc == 0, log
@@ -133,7 +146,7 @@ def test_stub_dispatches_the_right_siunitx_call_per_group(tmp_path):
 def test_stub_labels_each_constant_at_its_first_use(tmp_path):
     body = (
         fixture_declarations(tmp_path) + "\n"
-        "First \\const{auroc_a_mean} and again \\const{auroc_a_mean}.\n"
+        "First \\cval{auroc_a_mean} and again \\cval{auroc_a_mean}.\n"
     )
     rc, log = compile_tex(tmp_path, body, stub=True)
     assert rc == 0, log
@@ -146,33 +159,36 @@ def test_stub_labels_each_constant_at_its_first_use(tmp_path):
     assert "\\newlabel{const:never_used}" not in aux
 
 
-def test_stub_warns_about_declared_but_unused_constants(tmp_path):
-    body = fixture_declarations(tmp_path) + "\nOnly \\const{n_patients} is used.\n"
+def test_stub_warns_about_declared_but_unused_constants_when_enabled(tmp_path):
+    body = (
+        "\\constsetup{warn-unused=true}\n"
+        + fixture_declarations(tmp_path)
+        + "\nOnly \\cval{n_patients} is used.\n"
+    )
     rc, log = compile_tex(tmp_path, body, stub=True)
     assert rc == 0, log
     assert "never_used" in log
     assert "declared but never used" in log
+    assert "never used with \\cval." in " ".join(log.split())
     # The one that *is* used must not be reported.
     assert "Constant 'n_patients' is declared but never used" not in log
 
 
-def test_stub_warning_can_be_switched_off(tmp_path):
-    body = (
-        "\\constsetup{warn-unused=false}\n"
-        + fixture_declarations(tmp_path)
-        + "\nOnly \\const{n_patients} is used.\n"
-    )
+def test_stub_unused_warning_is_off_by_default(tmp_path):
+    # One warning per unused constant floods the log of a document that cites only part
+    # of a shared results file, so the check is opt-in.
+    body = fixture_declarations(tmp_path) + "\nOnly \\cval{n_patients} is used.\n"
     rc, log = compile_tex(tmp_path, body, stub=True)
     assert rc == 0, log
     assert "declared but never used" not in log
 
 
-def test_stub_constvalue_is_expandable_and_raw(tmp_path):
+def test_stub_cvalraw_is_expandable_and_raw(tmp_path):
     body = (
         fixture_declarations(tmp_path) + "\n"
-        "\\typeout{RAW1:\\constvalue{auroc_a_mean}:}\n"
-        "\\typeout{RAW2:\\constvalue[2]{auroc_a_ci}:}\n"
-        "\\edef\\x{\\constvalue{train_time}}\\typeout{RAW3:\\x:}\n"
+        "\\typeout{RAW1:\\cvalraw{auroc_a_mean}:}\n"
+        "\\typeout{RAW2:\\cvalraw[2]{auroc_a_ci}:}\n"
+        "\\edef\\x{\\cvalraw{train_time}}\\typeout{RAW3:\\x:}\n"
     )
     rc, log = compile_tex(tmp_path, body, stub=True)
     assert rc == 0, log
@@ -189,11 +205,11 @@ def test_stub_text_constant_is_typeset_verbatim(tmp_path):
     ctx.write()
     body = (
         "\\input{results}\n"
-        # \const is protected (it labels and records use), so it cannot expand inside
+        # \cval is protected (it labels and records use), so it cannot expand inside
         # \typeout. Typeset it into a box and compare against the literal text instead.
-        "\\setbox0=\\hbox{\\const{best_task}}\\setbox2=\\hbox{PHQ-9}\n"
+        "\\setbox0=\\hbox{\\cval{best_task}}\\setbox2=\\hbox{PHQ-9}\n"
         "\\typeout{TEXT1:\\ifdim\\wd0=\\wd2 same\\else differs\\fi:}\n"
-        "Model: \\const{best_model}.\n"
+        "Model: \\cval{best_model}.\n"
     )
     rc, log = compile_tex(tmp_path, body, stub=True)
     assert rc == 0, log
@@ -207,7 +223,7 @@ def test_stub_text_constant_is_labelled_like_a_number(tmp_path):
     ctx = factpin.Context("results", path=tmp_path)
     ctx.add_text("best_model", "Logistic regression")
     ctx.write()
-    body = "\\input{results}\nA \\const{best_model} B \\const{best_model}."
+    body = "\\input{results}\nA \\cval{best_model} B \\cval{best_model}."
     rc, log = compile_tex(tmp_path, body, stub=True)
     assert rc == 0, log
     aux = (tmp_path / "doc.aux").read_text(encoding="utf-8")
@@ -219,18 +235,19 @@ def test_stub_unused_text_constant_is_warned_about(tmp_path):
     ctx.add_text("stale_name", "Something nobody cites")
     ctx.add("n", value=1)
     ctx.write()
-    rc, log = compile_tex(tmp_path, "\\input{results}\nOnly \\const{n}.", stub=True)
+    body = "\\constsetup{warn-unused=true}\n\\input{results}\nOnly \\cval{n}."
+    rc, log = compile_tex(tmp_path, body, stub=True)
     assert rc == 0, log
     assert "Constant 'stale_name' is declared but never used" in log
 
 
-def test_stub_constvalue_on_text_reports_it_has_no_number(tmp_path):
-    # A text constant may contain commas; \constvalue splits on commas, so handing back
+def test_stub_cvalraw_on_text_reports_it_has_no_number(tmp_path):
+    # A text constant may contain commas; \cvalraw splits on commas, so handing back
     # a truncated fragment would be worse than refusing.
     ctx = factpin.Context("results", path=tmp_path)
     ctx.add_text("best_model", "Logistic regression, L1")
     ctx.write()
-    body = "\\input{results}\nRaw: \\constvalue{best_model}."
+    body = "\\input{results}\nRaw: \\cvalraw{best_model}."
     rc, log = compile_tex(tmp_path, body, stub=True, halt=False)
     assert rc != 0
     # Expandable errors are truncated to one line, so only the leading words survive --
@@ -240,7 +257,7 @@ def test_stub_constvalue_on_text_reports_it_has_no_number(tmp_path):
 
 def test_stub_unknown_constant_is_a_hard_error(tmp_path):
     rc, log = compile_tex(
-        tmp_path, "Value: \\const{no_such_thing}.", stub=True, halt=False
+        tmp_path, "Value: \\cval{no_such_thing}.", stub=True, halt=False
     )
     assert rc != 0
     assert "Constant 'no_such_thing' is not defined" in log
@@ -250,7 +267,7 @@ def test_stub_arity_mismatch_is_a_hard_error(tmp_path):
     body = (
         "\\declconstgroup{g}{}{}{ci}\n"
         "\\declconst{bad}{0.5,0.4}{g}\n"
-        "Value: \\const{bad}.\n"
+        "Value: \\cval{bad}.\n"
     )
     rc, log = compile_tex(tmp_path, body, stub=True, halt=False)
     assert rc != 0
@@ -258,7 +275,7 @@ def test_stub_arity_mismatch_is_a_hard_error(tmp_path):
 
 
 def test_stub_undeclared_group_is_a_hard_error(tmp_path):
-    body = "\\declconst{orphan}{0.5}{nogroup}\nValue: \\const{orphan}.\n"
+    body = "\\declconst{orphan}{0.5}{nogroup}\nValue: \\cval{orphan}.\n"
     rc, log = compile_tex(tmp_path, body, stub=True, halt=False)
     assert rc != 0
     assert "undeclared group 'nogroup'" in log
@@ -269,7 +286,7 @@ def test_stub_custom_format(tmp_path):
         "\\defineconstformat[2]{over}{\\factpinnum{#1}/\\factpinnum{#2}}\n"
         "\\declconstgroup{g}{}{}{over}\n"
         "\\declconst{frac}{3,4}{g}\n"
-        "Value: \\const{frac}.\n"
+        "Value: \\cval{frac}.\n"
     )
     rc, log = compile_tex(tmp_path, body, stub=True)
     assert rc == 0, log
@@ -283,9 +300,9 @@ def test_stub_ci_label_default_and_override(tmp_path):
     body = (
         "\\declconstgroup{g}{}{}{ci}\n"
         "\\declconst{x}{0.5,0.4,0.6}{g}\n"
-        "A \\const{x} B\n\n"
+        "A \\cval{x} B\n\n"
         "\\constsetup{ci-label={90\\% CI}}\n"
-        "C \\const{x} D\n"
+        "C \\cval{x} D\n"
     )
     rc, log = compile_tex(tmp_path, body, stub=True)
     assert rc == 0, log
@@ -299,12 +316,79 @@ def test_stub_ci_label_default_and_override(tmp_path):
     assert "C (90% CI ) D" in text
 
 
+
+def test_stub_old_siunitx_is_reported(tmp_path):
+    stub = (STUB_DIR / "siunitx.sty").read_text(encoding="utf-8")
+    old_stub = stub.replace("[2026/08/12 test stub]", "[2020/01/01 old test stub]")
+    assert old_stub != stub
+    rc, log = compile_tex(
+        tmp_path, "Nothing here.", stub=True, overrides={"siunitx.sty": old_stub}
+    )
+    assert rc == 0, log
+    flat = " ".join(log.split())
+    assert "factpin needs siunitx v3 (2021/05/17) or later" in flat
+
+
+def test_stub_current_siunitx_gives_no_siunitx_warning(tmp_path):
+    rc, log = compile_tex(tmp_path, "Nothing here.", stub=True)
+    assert rc == 0, log
+    assert "needs siunitx v3" not in log
+
+
+
+_UNIT_CI = (
+    "\\declconstgroup{lat}{round-mode=places,round-precision=1}{\\milli\\second}{ci}\n"
+    "\\declconst{lat}{12.34,12.01,12.66}{lat}\n"
+)
+
+
+def _calls(log):
+    return [line for line in log.splitlines() if line.startswith("FACTPIN|")]
+
+
+def test_stub_ci_units_all_puts_unit_on_range(tmp_path):
+    body = "\\constsetup{ci-units=all}\n" + _UNIT_CI + "\\cval{lat}"
+    rc, log = compile_tex(tmp_path, body, stub=True)
+    assert rc == 0, log
+    calls = _calls(log)
+    assert any(c.startswith("FACTPIN|qty|") for c in calls), calls
+    assert any(c.startswith("FACTPIN|qtyrange|") for c in calls), calls
+
+
+def test_stub_ci_puts_unit_on_estimate_only_by_default(tmp_path):
+    rc, log = compile_tex(tmp_path, _UNIT_CI + "\\cval{lat}", stub=True)
+    assert rc == 0, log
+    calls = _calls(log)
+    assert any(c.startswith("FACTPIN|qty|") for c in calls), calls
+    assert (
+        "FACTPIN|numrange|round-mode=places,round-precision=1|12.01|12.66|" in calls
+    ), calls
+    assert not any(c.startswith("FACTPIN|qtyrange|") for c in calls), calls
+
+
+def test_stub_bare_commands_apply_options_but_not_unit(tmp_path):
+    body = (
+        "\\defineconstformat[3]{bare}{\\factpinbarenum{#1} \\factpinbarerange{#2}{#3}}\n"
+        "\\declconstgroup{g}{round-mode=places,round-precision=1}{\\milli\\second}{bare}\n"
+        "\\declconst{x}{12.34,12.01,12.66}{g}\n"
+        "\\cval{x}"
+    )
+    rc, log = compile_tex(tmp_path, body, stub=True)
+    assert rc == 0, log
+    calls = _calls(log)
+    assert "FACTPIN|num|round-mode=places,round-precision=1|12.34|" in calls, calls
+    assert (
+        "FACTPIN|numrange|round-mode=places,round-precision=1|12.01|12.66|" in calls
+    ), calls
+    assert not any(c.startswith(("FACTPIN|qty|", "FACTPIN|qtyrange|")) for c in calls)
+
+
 @needs_siunitx
 def test_real_siunitx_compiles_and_rounds(tmp_path):
     body = (
         fixture_declarations(tmp_path) + "\n"
-        "A \\const{n_patients} B \\const{auroc_a_ci} C \\const{train_time} "
-        "D \\const{folds}\n"
+        "A \\cval{n_patients} B \\cval{auroc_a_ci} C \\cval{train_time} "
+        "D \\cval{folds}\n"
     )
     rc, log = compile_tex(tmp_path, body, stub=False)
     assert rc == 0, log
@@ -361,3 +445,144 @@ def test_real_siunitx_example_project_compiles(tmp_path):
     log = (tmp_path / "manuscript.log").read_text(encoding="utf-8", errors="replace")
     assert proc.returncode == 0, log
     assert "declared but never used" not in log
+
+
+def test_stub_documentation_compiles(tmp_path):
+    # Every example in the manual is typeset live with factpin itself, so a change to a
+    # command or message that the manual relies on breaks this test.
+    doc = Path(__file__).resolve().parents[1] / "ctan" / "factpin-doc.tex"
+    if not doc.is_file():
+        pytest.skip("ctan/factpin-doc.tex not present")
+    # The manual is set in XCharter, which also loads the T2A (Cyrillic) encoding.
+    # Debian splits both out of the base TeX Live packages.
+    kpsewhich = shutil.which("kpsewhich")
+    for needed, package in [
+        ("XCharter.sty", "texlive-fonts-extra"),
+        ("t2aenc.def", "texlive-lang-cyrillic"),
+    ]:
+        if kpsewhich is None or subprocess.run(
+            [kpsewhich, needed], capture_output=True
+        ).returncode != 0:
+            pytest.skip(f"{needed} not installed (apt install {package})")
+    factpin.install_sty(tmp_path)
+    shutil.copyfile(STUB_DIR / "siunitx.sty", tmp_path / "siunitx.sty")
+    shutil.copyfile(doc, tmp_path / doc.name)
+    env = dict(os.environ)
+    env["TEXINPUTS"] = f"{tmp_path}:{os.environ.get('TEXINPUTS', '')}"
+    for _ in range(2):  # the second pass reads back every label \cval placed
+        proc = subprocess.run(
+            ["pdflatex", "-interaction=nonstopmode", "-halt-on-error", doc.name],
+            cwd=tmp_path,
+            capture_output=True,
+            env=env,
+        )
+    log = (tmp_path / "factpin-doc.log").read_text(encoding="utf-8", errors="replace")
+    assert proc.returncode == 0, log
+    assert "Constant '" not in log  # no factpin errors or warnings
+
+
+@needs_siunitx
+def test_l3build_regression_tests_pass(tmp_path):
+    # The log-level tests in ctan/testfiles/, run by l3build against the real siunitx.
+    # They run in a copy so the build directory never lands in the working tree.
+    root = Path(__file__).resolve().parents[1]
+    if shutil.which("l3build") is None:
+        pytest.skip("l3build not installed")
+    if not (root / "ctan" / "build.lua").is_file():
+        pytest.skip("ctan/build.lua not present")
+    shutil.copytree(root / "ctan" / "testfiles", tmp_path / "ctan" / "testfiles")
+    shutil.copyfile(root / "ctan" / "build.lua", tmp_path / "ctan" / "build.lua")
+    (tmp_path / "src" / "factpin" / "tex").mkdir(parents=True)
+    factpin.install_sty(tmp_path / "src" / "factpin" / "tex")
+    proc = subprocess.run(
+        ["l3build", "check"], cwd=tmp_path / "ctan", capture_output=True, text=True
+    )
+    diffs = "\n".join(
+        p.read_text(errors="replace")
+        for p in (tmp_path / "ctan" / "build" / "test").glob("*.diff")
+    )
+    assert proc.returncode == 0, proc.stdout + proc.stderr + diffs
+
+
+# ---------------------------------------------------------------- format options
+
+_PCI = (
+    "\\defineconstoption{pci-sep}{;}\n"
+    "\\defineconstoption[estimate,all]{pci-units}{estimate}\n"
+    "\\defineconstformat[3]{pci}{(\\factpinnum{#1}\\constoption{pci-sep} "
+    "\\ifconstoption{pci-units}{estimate}"
+    "{\\factpinbarerange{#2}{#3}}{\\factpinrange{#2}{#3}})}\n"
+    "\\declconstgroup{g}{}{\\milli\\second}{pci}\n"
+    "\\declconst{x}{12.34,12.01,12.66}{g}\n"
+)
+
+
+def test_stub_user_option_text_value_is_readable_and_settable(tmp_path):
+    body = (
+        _PCI
+        + "\\typeout{OPT1:\\constoption{pci-sep}:}\n"
+        + "\\constsetup{pci-sep={,}}\n"
+        + "\\typeout{OPT2:\\constoption{pci-sep}:}\n"
+        + "\\begingroup\\constsetup{pci-sep={:}}\\typeout{OPT3:\\constoption{pci-sep}:}"
+        + "\\endgroup\n"
+        + "\\typeout{OPT4:\\constoption{pci-sep}:}\n"
+    )
+    rc, log = compile_tex(tmp_path, body, stub=True)
+    assert rc == 0, log
+    assert "OPT1:;:" in log  # default, and expandable inside \typeout
+    assert "OPT2:,:" in log
+    assert "OPT3:::" in log  # changed locally...
+    assert "OPT4:,:" in log  # ...and restored after the group
+
+
+def test_stub_user_choice_option_drives_the_format(tmp_path):
+    rc, log = compile_tex(tmp_path, _PCI + "\\cval{x}", stub=True)
+    assert rc == 0, log
+    assert not any(c.startswith("FACTPIN|qtyrange|") for c in _calls(log))
+
+    body = _PCI + "\\constsetup{pci-units=all}\n\\cval{x}"
+    rc, log = compile_tex(tmp_path, body, stub=True)
+    assert rc == 0, log
+    assert any(c.startswith("FACTPIN|qtyrange|") for c in _calls(log))
+
+
+def test_stub_user_choice_option_rejects_other_values(tmp_path):
+    body = _PCI + "\\constsetup{pci-units=bogus}\n"
+    rc, log = compile_tex(tmp_path, body, stub=True, halt=False)
+    assert rc != 0
+    assert "bogus" in log
+
+
+def test_stub_user_option_default_must_be_a_valid_choice(tmp_path):
+    body = "\\defineconstoption[a,b]{opt}{c}\n"
+    rc, log = compile_tex(tmp_path, body, stub=True, halt=False)
+    assert rc != 0
+
+
+def test_stub_unknown_key_in_constsetup_is_still_an_error(tmp_path):
+    rc, log = compile_tex(tmp_path, "\\constsetup{ci-lable={CI}}", stub=True, halt=False)
+    assert rc != 0
+    assert "ci-lable" in log
+
+
+@pytest.mark.parametrize("key", ["ci-label", "ci-units", "warn-unused"])
+def test_stub_existing_option_cannot_be_redefined(tmp_path, key):
+    body = f"\\defineconstoption{{{key}}}{{x}}\n"
+    rc, log = compile_tex(tmp_path, body, stub=True, halt=False)
+    assert rc != 0
+    assert f"Option '{key}' already exists" in log
+
+
+def test_stub_undefined_option_is_an_error(tmp_path):
+    rc, log = compile_tex(
+        tmp_path, "\\typeout{\\constoption{nope}}", stub=True, halt=False
+    )
+    assert rc != 0
+    assert "Option 'nope' is not defined" in log
+
+
+def test_stub_builtin_options_are_readable_like_user_ones(tmp_path):
+    body = "\\typeout{CIU:\\constoption{ci-units}:}\n"
+    rc, log = compile_tex(tmp_path, body, stub=True)
+    assert rc == 0, log
+    assert "CIU:estimate:" in log

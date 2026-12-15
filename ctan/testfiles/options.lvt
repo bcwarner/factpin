@@ -1,0 +1,64 @@
+% SPDX-FileCopyrightText: 2026 Benjamin C. Warner
+% SPDX-License-Identifier: MIT
+%
+% Format options: \defineconstoption, \constoption, \ifconstoption and \constsetup,
+% for the built-in options and for user-defined text and choice options.
+\documentclass{article}
+\input{regression-test}
+\usepackage{factpin}
+\defineconstoption{pci-label}{95\% CI:}
+\defineconstoption[estimate,all]{pci-units}{estimate}
+\newcommand\showunits[1]{\ifconstoption{#1}{estimate}{estimate only}{everywhere}}
+\begin{document}
+\START
+
+\TEST{Built-in defaults}{
+  \TYPE{ci-label = [\constoption{ci-label}]}
+  \TYPE{ci-units = [\constoption{ci-units}] -> \showunits{ci-units}}
+  \TYPE{warn-unused is a key, not a readable option:}
+  \TYPE{[\constoption{warn-unused}]}
+}
+
+\TEST{User-defined defaults}{
+  \TYPE{pci-label = [\constoption{pci-label}]}
+  \TYPE{pci-units = [\constoption{pci-units}] -> \showunits{pci-units}}
+}
+
+\TEST{Setting text and choice options}{
+  \constsetup{ci-label={90\% CI:}, ci-units=all, pci-label={interval:}, pci-units=all}
+  \TYPE{ci-label = [\constoption{ci-label}]}
+  \TYPE{ci-units = [\constoption{ci-units}] -> \showunits{ci-units}}
+  \TYPE{pci-label = [\constoption{pci-label}]}
+  \TYPE{pci-units = [\constoption{pci-units}] -> \showunits{pci-units}}
+}
+
+\TEST{Settings are local to the group they are made in}{
+  \TYPE{ci-label = [\constoption{ci-label}]}
+  \TYPE{pci-units = [\constoption{pci-units}]}
+}
+
+\TEST{An invalid choice is an error and keeps the old value}{
+  \constsetup{ci-units=bogus}
+  \TYPE{ci-units = [\constoption{ci-units}]}
+}
+
+\TEST{An unknown key is an error}{
+  \constsetup{no-such-option=1}
+}
+
+\TEST{Redefining an option is an error, for built-ins too}{
+  \defineconstoption{ci-label}{x}
+  \defineconstoption{pci-units}{x}
+  \TYPE{ci-label = [\constoption{ci-label}]}
+}
+
+\TEST{Reading an undefined option is an expandable error}{
+  \TYPE{[\constoption{no-such-option}]}
+  \TYPE{[\ifconstoption{no-such-option}{a}{yes}{no}]}
+}
+
+\TEST{An invalid default for a choice option is an error}{
+  \defineconstoption[a,b]{bad-default}{c}
+}
+
+\END

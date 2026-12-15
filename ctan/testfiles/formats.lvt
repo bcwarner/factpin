@@ -1,0 +1,68 @@
+% SPDX-FileCopyrightText: 2026 Benjamin C. Warner
+% SPDX-License-Identifier: MIT
+%
+% How \cval dispatches to a format: arguments, arity, single values, and the errors for
+% unknown groups and formats. A probe format writes its arguments to the log, so these
+% tests do not depend on how siunitx typesets numbers.
+\documentclass{article}
+\input{regression-test}
+\usepackage{factpin}
+\defineconstformat[3]{probe}{\TYPE{probe: [#1] [#2] [#3]}}
+\defineconstformat{probeany}{\TYPE{probeany: [#1] [#2] [#3]}}
+\defineconstoption[short,long]{probe-style}{short}
+\defineconstformat[2]{styled}{%
+  \TYPE{styled (\constoption{probe-style}): \ifconstoption{probe-style}{short}{#1}{#1 and #2}}}
+\declconstgroup{p}{}{}{probe}
+\declconstgroup{any}{}{}{probeany}
+\declconstgroup{s}{}{}{styled}
+\declconstgroup{nofmt}{}{}{no-such-format}
+\declconst{three}{0.5,0.4,0.6}{p}
+\declconst{two}{0.5,0.4}{p}
+\declconst{one}{0.5}{p}
+\declconst{many}{1,2,3,4}{any}
+\declconst{pair}{1,2}{s}
+\declconst{orphan}{1,2,3}{no-such-group}
+\declconst{lost}{1,2,3}{nofmt}
+\newcommand\run[1]{\setbox0=\hbox{\cval{#1}}}
+\begin{document}
+% Load siunitx's math fonts now, so font messages stay out of the tests.
+\setbox0=\hbox{\num{1}}
+\START
+
+\TEST{A format receives the values as its arguments}{
+  \run{three}
+}
+
+\TEST{A single value is always typeset plain, whatever the format}{
+  \run{one}
+  \TYPE{(no probe line above: the format was bypassed)}
+}
+
+\TEST{Wrong number of values: error, then the format still runs}{
+  \run{two}
+}
+
+\TEST{A format without an arity takes any number, the first three as arguments}{
+  \run{many}
+}
+
+\TEST{A format reads its own option}{
+  \run{pair}
+  \constsetup{probe-style=long}
+  \run{pair}
+}
+
+\TEST{Undeclared group: error}{
+  \run{orphan}
+}
+
+\TEST{Undefined format: error}{
+  \run{lost}
+}
+
+\TEST{Re-declaring a group after the fact changes the format}{
+  \declconstgroup{nofmt}{}{}{probe}
+  \run{lost}
+}
+
+\END

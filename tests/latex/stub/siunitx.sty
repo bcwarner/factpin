@@ -24,3 +24,6 @@
   {\typeout{FACTPIN|numlist|\detokenize{#1}|\detokenize{#2}|}}
 \NewDocumentCommand\qtylist{omm}
   {\typeout{FACTPIN|qtylist|\detokenize{#1}|\detokenize{#2}|\detokenize{#3}|}}
+% Units are only ever passed through \detokenize above, so declaring one needs to do
+% nothing here.
+\NewDocumentCommand\DeclareSIUnit{omm}{}

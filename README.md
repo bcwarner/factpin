@@ -28,16 +28,18 @@ ctx.write()
 \usepackage{factpin}
 \input{results}
 
-Across \const{n_patients} patients the AUROC was \const{auroc_a_ci}, and training
-took \const{train_time}.
-% -> Across 1234 patients the AUROC was 0.502 (95% CI: 0.452 to 0.549), and
+Across \cval{n_patients} patients the AUROC was \cval{auroc_a_ci}, and training
+took \cval{train_time}.
+%    Across 1234 patients the AUROC was 0.502 (95% CI: 0.452 to 0.549), and
 %    training took 12.3 ms.
 ```
 
-`factpin.sty` is the corresponding style definition file for `\const`. `python -m factpin install-sty` prints
+`factpin.sty` is the corresponding style definition file for `\cval`. `python -m factpin install-sty` prints
 it, ready to paste into a new `factpin.sty` file on Overleaf. Can also be copied to a directory with 
 (`python -m factpin install-sty path/to/project`).
 
 ## License
 
 MIT
+
+Code for this repository was generated with Claude Code.

@@ -1,0 +1,57 @@
+% SPDX-FileCopyrightText: 2026 Benjamin C. Warner
+% SPDX-License-Identifier: MIT
+%
+% Declarations and lookups: \cvalraw, text constants, unknown and re-declared
+% constants, and the warn-unused check at the end of the document.
+\documentclass{article}
+\input{regression-test}
+\usepackage{factpin}
+\constsetup{warn-unused=true}
+\declconst{ci}{0.5017,0.4523,0.5488}{}
+\declconst{n}{1234}{}
+\declconst{neverused}{42}{}
+\declconsttext{model}{Logistic regression}
+\begin{document}
+% Load siunitx's math fonts now, so font messages stay out of the tests.
+\setbox0=\hbox{\num{1}}
+\START
+
+\TEST{\cvalraw gives the raw values, by index}{
+  \TYPE{[\cvalraw{ci}] [\cvalraw[1]{ci}] [\cvalraw[2]{ci}] [\cvalraw[3]{ci}]}
+  \TYPE{out of range: [\cvalraw[4]{ci}]}
+}
+
+\TEST{\cvalraw is expandable}{
+  \edef\x{\cvalraw{n}}
+  \TYPE{\meaning\x}
+  \TYPE{\ifnum\cvalraw{n}>1000 more than 1000\else at most 1000\fi}
+}
+
+\TEST{\cvalraw on a text constant or an unknown name is an error}{
+  \TYPE{[\cvalraw{model}]}
+  \TYPE{[\cvalraw{missing}]}
+}
+
+\TEST{A text constant is typeset verbatim}{
+  \setbox0=\hbox{\cval{model}}
+  \showbox0
+}
+
+\TEST{An unknown constant is an error and typesets a marker}{
+  \setbox0=\hbox{\cval{missing}}
+  \showbox0
+}
+
+\TEST{Declaring a name twice warns; the last value wins}{
+  \declconst{n}{5678}{}
+  \TYPE{[\cvalraw{n}]}
+  \declconst{model}{1}{}
+}
+
+\TEST{Uses that count, and uses that do not}{
+  \setbox0=\hbox{\cval{ci}\cval{n}\cval{model}}
+  \TYPE{\cvalraw{neverused} (does not count as a use)}
+}
+
+\TYPE{With warn-unused=true, only `neverused' is reported at the end:}
+\end{document}

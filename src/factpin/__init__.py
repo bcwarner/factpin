@@ -13,7 +13,7 @@ Python owns the values, LaTeX owns the presentation::
     ctx.write()
 
 The generated ``results.tex`` is ``\\input`` by the manuscript, which then uses
-``\\const{auroc_a_ci}`` to typeset the value through siunitx.
+``\\cval{auroc_a_ci}`` to typeset the value through siunitx.
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ from typing import Union
 from .context import Constant, Context
 from .groups import BUILTIN_FORMATS, Group
 
-__version__ = "0.2.0"
+__version__ = "0.3.0"
 
 __all__ = [
     "Context",

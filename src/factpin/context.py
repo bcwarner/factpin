@@ -20,7 +20,6 @@ _HEADER = (
     "% ---- Output date: {date} ----\n"
 )
 
-
 def _check_text(name: str, text: Any) -> str:
     """Validate a text constant's payload.
 
